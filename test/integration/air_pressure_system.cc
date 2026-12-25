@@ -32,6 +32,8 @@
 #include "test_config.hh"
 
 #include "../helpers/EnvTestFixture.hh"
+#include <gz/common/Filesystem.hh>
+#include "../helpers/RemovedSensor.hh"
 
 using namespace gz;
 using namespace sim;
@@ -114,4 +116,14 @@ TEST_F(AirPressureTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(AirPressure))
   // (WorldPose stays at Z = 0 since no physics plugin is loaded).
   EXPECT_NEAR(99856.1101498652, msg.pressure(), 1e-4);
   EXPECT_DOUBLE_EQ(0.0, msg.variance());
+}
+
+/////////////////////////////////////////////////
+// A model removed while none of its sensors has a subscriber takes its
+// sensors with it: they don't keep publishing to a later subscriber.
+TEST_F(AirPressureTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(RemovedIdleSensorStopsPublishing))
+{
+  test::ExpectRemovedSensorsStopPublishing(common::joinPaths(
+      std::string(PROJECT_SOURCE_PATH), "test", "worlds", "air_pressure.sdf"),
+      "air_pressure_model");
 }
