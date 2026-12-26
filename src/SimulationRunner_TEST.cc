@@ -54,6 +54,8 @@
 #include "gz/sim/components/Name.hh"
 #include "gz/sim/components/ParentEntity.hh"
 #include "gz/sim/components/ParentLinkName.hh"
+#include "gz/sim/components/Physics.hh"
+#include "gz/sim/components/PhysicsCmd.hh"
 #include "gz/sim/components/Pose.hh"
 #include "gz/sim/components/Sensor.hh"
 #include "gz/sim/components/Visual.hh"
@@ -1069,6 +1071,39 @@ TEST_P(SimulationRunnerTest, CreateJointEntities)
     });
 
   EXPECT_EQ(8u, jointTypes.size());
+}
+
+/////////////////////////////////////////////////
+TEST_P(SimulationRunnerTest, StepOnlyPhysicsCommand)
+{
+  sdf::Root root;
+  ASSERT_TRUE(root.LoadSdfString(R"(
+    <sdf version="1.9">
+      <world name="w">
+        <physics name="p" type="ignored">
+          <max_step_size>0.01</max_step_size>
+          <real_time_factor>2</real_time_factor>
+        </physics>
+      </world>
+    </sdf>)").empty());
+  ASSERT_EQ(1u, root.WorldCount());
+  SimulationRunner runner(*root.WorldByIndex(0),
+      std::make_shared<SystemLoader>());
+  ASSERT_EQ(5ms, runner.UpdatePeriod());
+
+  auto &ecm = const_cast<EntityComponentManager &>(runner.EntityCompMgr());
+  const auto world = ecm.EntityByComponents(components::World());
+  ASSERT_NE(kNullEntity, world);
+  msgs::Physics cmd;
+  cmd.set_max_step_size(0.02);
+  ecm.CreateComponent(world, components::PhysicsCmd(cmd));
+  runner.UpdatePhysicsParams();
+
+  EXPECT_EQ(20ms, runner.StepSize());
+  EXPECT_EQ(10ms, runner.UpdatePeriod());
+  const auto physics = ecm.Component<components::Physics>(world);
+  ASSERT_NE(nullptr, physics);
+  EXPECT_DOUBLE_EQ(2.0, physics->Data().RealTimeFactor());
 }
 
 /////////////////////////////////////////////////

@@ -82,6 +82,17 @@ using namespace sim;
 using StringSet = std::unordered_set<std::string>;
 
 namespace {
+// A near-zero real-time factor means the simulation runs without throttling.
+std::chrono::steady_clock::duration ComputeUpdatePeriod(
+    std::chrono::steady_clock::duration _stepSize, double _rtf)
+{
+  if (_rtf < 1e-9)
+    return std::chrono::steady_clock::duration::zero();
+
+  return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+      _stepSize / _rtf);
+}
+
 #ifdef HAVE_PYBIND11
 // Helper struct to maybe do a scoped release of the Python GIL. There are a
 // number of ways where releasing and acquiring the GIL is not necessary:
@@ -202,15 +213,7 @@ SimulationRunner::SimulationRunner(const sdf::World &_world,
   // So to get a given RTF, our desired period is:
   //
   // period = step_size / RTF
-  if (this->desiredRtf < 1e-9)
-  {
-    this->updatePeriod = 0ms;
-  }
-  else
-  {
-    this->updatePeriod = std::chrono::nanoseconds(
-        static_cast<int>(this->stepSize.count() / this->desiredRtf));
-  }
+  this->updatePeriod = ComputeUpdatePeriod(this->stepSize, this->desiredRtf);
 
   // Epoch
   this->simTimeEpoch = std::chrono::round<std::chrono::nanoseconds>(
@@ -493,13 +496,13 @@ void SimulationRunner::UpdatePhysicsParams()
     if (newRTF > 0.0)
     {
       this->desiredRtf = newRTF;
-      this->updatePeriod = std::chrono::nanoseconds(
-          static_cast<int>(this->stepSize.count() / this->desiredRtf));
       physicsComp->Data().SetRealTimeFactor(newRTF);
       updated = true;
     }
     if (updated)
     {
+      this->updatePeriod = ComputeUpdatePeriod(this->stepSize,
+          this->desiredRtf);
       // Set as OneTimeChange to make sure the update is not missed
       this->entityCompMgr.SetChanged(worldEntity, components::Physics::typeId,
           ComponentState::OneTimeChange);
